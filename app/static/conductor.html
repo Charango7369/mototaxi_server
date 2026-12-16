@@ -906,23 +906,27 @@ window.addEventListener('offline', () => setOffline(true));
 // ── GEOLOCALIZACIÓN ───────────────────────────────
 let geoWatchId = null;
 let ultimaUbicacion = null;
+let geoHighAccuracy = true;
 
 function iniciarGeolocalizacion() {
   if (!navigator.geolocation) {
     mostrarPantallaGPS('GPS no disponible en este dispositivo');
     return;
   }
+  if (geoWatchId !== null) {
+    navigator.geolocation.clearWatch(geoWatchId);
+    geoWatchId = null;
+  }
   document.getElementById('ws-text').textContent = 'Obteniendo ubicacion GPS...';
 
-  // Primera lectura rápida
-  navigator.geolocation.getCurrentPosition(enviarUbicacion, errorGeo, {
-    enableHighAccuracy: true, timeout: 15000, maximumAge: 0
-  });
+  const opts = {
+    enableHighAccuracy: geoHighAccuracy,
+    timeout: 20000,
+    maximumAge: 10000
+  };
 
-  // Watch continuo — cada 10s máximo (ahorra datos)
-  geoWatchId = navigator.geolocation.watchPosition(enviarUbicacion, errorGeo, {
-    enableHighAccuracy: true, timeout: 15000, maximumAge: 10000
-  });
+  // Watch continuo (evita duplicar permisos y se adapta si falla alta precisión en interiores)
+  geoWatchId = navigator.geolocation.watchPosition(enviarUbicacion, errorGeo, opts);
 }
 
 async function enviarUbicacion(position) {
@@ -964,11 +968,12 @@ function errorGeo(error) {
       mostrarPantallaGPS();
       break;
     case 2:
-      document.getElementById('ws-text').textContent = '⚠ GPS: posicion no disponible';
+      document.getElementById('ws-text').textContent = '⚠ GPS: posicion no disponible (activa Ubicación en el celular)';
       break;
     case 3:
-      document.getElementById('ws-text').textContent = '⚠ GPS: tiempo agotado — reintentando...';
-      setTimeout(iniciarGeolocalizacion, 5000);
+      geoHighAccuracy = false;
+      document.getElementById('ws-text').textContent = '⚠ GPS lento en interior — usando red/Wi-Fi...';
+      setTimeout(iniciarGeolocalizacion, 3000);
       break;
   }
 }
