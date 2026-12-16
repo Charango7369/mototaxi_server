@@ -905,6 +905,7 @@ window.addEventListener('offline', () => setOffline(true));
 
 // ── GEOLOCALIZACIÓN ───────────────────────────────
 let geoWatchId = null;
+let geoPollId = null;
 let ultimaUbicacion = null;
 let geoHighAccuracy = true;
 
@@ -917,16 +918,28 @@ function iniciarGeolocalizacion() {
     navigator.geolocation.clearWatch(geoWatchId);
     geoWatchId = null;
   }
+  if (geoPollId !== null) {
+    clearInterval(geoPollId);
+    geoPollId = null;
+  }
   document.getElementById('ws-text').textContent = 'Obteniendo ubicacion GPS...';
 
   const opts = {
     enableHighAccuracy: geoHighAccuracy,
     timeout: 20000,
-    maximumAge: 10000
+    maximumAge: 0
   };
 
-  // Watch continuo (evita duplicar permisos y se adapta si falla alta precisión en interiores)
+  // Watch continuo + sondeo cada 6s para forzar lectura fresca en Android
   geoWatchId = navigator.geolocation.watchPosition(enviarUbicacion, errorGeo, opts);
+  geoPollId = setInterval(() => {
+    if (!driverData) return;
+    navigator.geolocation.getCurrentPosition(enviarUbicacion, () => {}, {
+      enableHighAccuracy: true,
+      timeout: 10000,
+      maximumAge: 0
+    });
+  }, 6000);
 }
 
 async function enviarUbicacion(position) {

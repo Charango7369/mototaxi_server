@@ -295,13 +295,14 @@ function conectarWS(){
 function actualizarConductor(data){
   const id=data.driver_id;
   if(sindicatoFilter>0&&data.sindicato_id&&data.sindicato_id!=sindicatoFilter)return;
+  const hasCoords = data.lat != null && data.lon != null && !(data.lat === 0 && data.lon === 0);
   if(drivers[id]){
     drivers[id].data={...drivers[id].data,...data};
-    drivers[id].marker.setLatLng([data.lat,data.lon]);
+    if(hasCoords) drivers[id].marker.setLatLng([data.lat,data.lon]);
     drivers[id].marker.setIcon(makeIcon(drivers[id].data.estado||'DISPONIBLE'));
-    logEvento('Conductor #'+id+' actualiza posicion');
-  } else {
-    const marker=L.marker([data.lat,data.lon],{icon:makeIcon('DISPONIBLE')}).addTo(map)
+    if(hasCoords) logEvento('Conductor #'+id+' actualiza posicion');
+  } else if(hasCoords) {
+    const marker=L.marker([data.lat,data.lon],{icon:makeIcon(data.estado||'DISPONIBLE')}).addTo(map)
       .bindPopup(`<div style="font-family:sans-serif;font-size:12px">
         <b>${data.nombre||'Conductor #'+id}</b><br>
         Placa: ${data.placa||'—'}<br>
@@ -529,7 +530,7 @@ function switchTab(tab){
 
 // ── CARGAR TODO ───────────────────────────────────────
 async function cargarTodo(){
-  await Promise.all([cargarVialesActivos(), cargarPendientes()]);
+  await Promise.all([cargarConductoresEnMapa(), cargarVialesActivos(), cargarPendientes()]);
   const now=new Date().toLocaleTimeString('es-BO',{hour12:false});
   logEvento('Datos actualizados '+now);
 }
