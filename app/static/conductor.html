@@ -882,9 +882,16 @@ async function activarWakeLock() {
   } catch(e) { console.log('WakeLock no disponible:', e); }
 }
 
-// Reactivar WakeLock cuando la pestaña vuelve al foco
+// Reactivar WakeLock y refrescar GPS cuando la pestaña vuelve al foco
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') activarWakeLock();
+  if (document.visibilityState === 'visible') {
+    activarWakeLock();
+    if (driverData && navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(enviarUbicacion, errorGeo, {
+        enableHighAccuracy: geoHighAccuracy, timeout: 15000, maximumAge: 0
+      });
+    }
+  }
 });
 
 // ── DETECCIÓN OFFLINE ─────────────────────────────
@@ -934,11 +941,11 @@ function iniciarGeolocalizacion() {
   geoWatchId = navigator.geolocation.watchPosition(enviarUbicacion, errorGeo, opts);
   geoPollId = setInterval(() => {
     if (!driverData) return;
-    navigator.geolocation.getCurrentPosition(enviarUbicacion, () => {}, {
-      enableHighAccuracy: true,
-      timeout: 10000,
-      maximumAge: 0
-    });
+    navigator.geolocation.getCurrentPosition(
+      enviarUbicacion,
+      (err) => { if (err && err.code === 3) geoHighAccuracy = false; },
+      { enableHighAccuracy: geoHighAccuracy, timeout: 15000, maximumAge: 5000 }
+    );
   }, 6000);
 }
 
@@ -962,8 +969,9 @@ async function enviarUbicacion(position) {
     );
     if (res.ok) {
       setOffline(false);
+      const hora = new Date().toLocaleTimeString('es-BO', { hour12: false });
       document.getElementById('ws-text').textContent =
-        '● GPS activo — ' + lat.toFixed(4) + ', ' + lon.toFixed(4);
+        `● GPS activo — ${lat.toFixed(5)}, ${lon.toFixed(5)} · ${hora}`;
       document.getElementById('ws-indicator').classList.add('on');
     }
   } catch(e) {
