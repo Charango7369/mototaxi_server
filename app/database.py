@@ -8,7 +8,11 @@ if DATABASE_URL:
     # Railway usa postgres://, SQLAlchemy necesita postgresql://
     if DATABASE_URL.startswith("postgres://"):
         DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
-    engine = create_engine(DATABASE_URL)
+    engine = create_engine(
+        DATABASE_URL,
+        pool_pre_ping=True,
+        pool_recycle=300,
+    )
 else:
     # Fallback local: SQLite
     BASE_DIR = os.path.dirname(os.path.abspath(__file__))

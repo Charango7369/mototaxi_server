@@ -558,9 +558,9 @@ tbody td {
 </main>
 
 <script>
-const API = (location.hostname.includes('ngrok') || location.hostname.includes('railway.app'))
-  ? `${location.protocol}//${location.hostname}`
-  : `http://${location.hostname}:8000`;
+const API = (location.hostname === 'localhost' || location.hostname === '127.0.0.1')
+  ? (location.port && location.port !== '5500' ? location.origin : `http://${location.hostname}:8000`)
+  : location.origin;
 let chartHoras = null;
 let chartDestinos = null;
 

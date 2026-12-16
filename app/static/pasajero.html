@@ -602,9 +602,9 @@ select.field-input option { background: #161b26; }
 <div class="toast" id="toast"></div>
 
 <script>
-const API = (location.hostname.includes('ngrok') || location.hostname.includes('railway.app'))
-  ? `${location.protocol}//${location.hostname}`
-  : `http://${location.hostname}:8000`;
+const API = (location.hostname === 'localhost' || location.hostname === '127.0.0.1')
+  ? (location.port && location.port !== '5500' ? location.origin : `http://${location.hostname}:8000`)
+  : location.origin;
 
 // Coords fijas de Apolo (el pasajero está en la zona)
 // En una versión futura se puede usar geolocalización

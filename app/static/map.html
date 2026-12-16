@@ -250,9 +250,9 @@ aside{background:var(--surface);border-left:1px solid var(--border);
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
-const API = (location.hostname.includes('ngrok') || location.hostname.includes('railway.app'))
-  ? `${location.protocol}//${location.hostname}`
-  : `http://${location.hostname}:8000`;
+const API = (location.hostname === 'localhost' || location.hostname === '127.0.0.1')
+  ? (location.port && location.port !== '5500' ? location.origin : `http://${location.hostname}:8000`)
+  : location.origin;
 const _wsHost = location.hostname;
 const _wsPort = (_wsHost === 'localhost' || _wsHost === '127.0.0.1') ? ':8000' : '';
 const _wsProto = location.protocol === 'https:' ? 'wss' : 'ws';
