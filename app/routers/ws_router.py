@@ -51,3 +51,25 @@ async def operator_channel(websocket: WebSocket):
         manager.disconnect_operator(websocket)
     except Exception:
         manager.disconnect_operator(websocket)
+
+
+@router.websocket("/ws/passenger")
+async def passenger_channel(websocket: WebSocket, ride_id: int = Query(...)):
+    await websocket.accept()
+    manager.passengers.setdefault(ride_id, []).append(websocket)
+    try:
+        while True:
+            try:
+                data = await asyncio.wait_for(websocket.receive_text(), timeout=15.0)
+                try:
+                    msg = json.loads(data)
+                    if msg.get("event") == "ping":
+                        await websocket.send_json({"event": "pong"})
+                except Exception:
+                    pass
+            except asyncio.TimeoutError:
+                await websocket.send_json({"event": "ping"})
+    except WebSocketDisconnect:
+        manager.disconnect_passenger(ride_id, websocket)
+    except Exception:
+        manager.disconnect_passenger(ride_id, websocket)

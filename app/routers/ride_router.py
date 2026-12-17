@@ -136,9 +136,14 @@ def cancel_ride(
     ride.status = "CANCELADO"
     db.commit()
 
-    # 🔥 notificar operadores
+    # 🔥 notificar operadores y pasajero
     background_tasks.add_task(
         manager.broadcast_to_operators,
+        {"event": "ride_cancelled", "ride_id": ride_id}
+    )
+    background_tasks.add_task(
+        manager.send_to_passenger,
+        ride_id,
         {"event": "ride_cancelled", "ride_id": ride_id}
     )
 
@@ -165,9 +170,14 @@ def accept_ride(
 
     result = update_ride_status(db, ride_id, "ACEPTADO")
 
-    # 🔥 Notificar operadores
+    # 🔥 Notificar operadores y pasajero
     background_tasks.add_task(
         manager.broadcast_to_operators,
+        {"event": "ride_accepted", "ride_id": ride_id, "driver_id": conductor.id}
+    )
+    background_tasks.add_task(
+        manager.send_to_passenger,
+        ride_id,
         {"event": "ride_accepted", "ride_id": ride_id, "driver_id": conductor.id}
     )
 
@@ -194,9 +204,14 @@ def start_ride(
 
     result = update_ride_status(db, ride_id, "EN_VIAJE")
 
-    # 🔥 Notificar operadores
+    # 🔥 Notificar operadores y pasajero
     background_tasks.add_task(
         manager.broadcast_to_operators,
+        {"event": "ride_started", "ride_id": ride_id}
+    )
+    background_tasks.add_task(
+        manager.send_to_passenger,
+        ride_id,
         {"event": "ride_started", "ride_id": ride_id}
     )
 
@@ -228,9 +243,14 @@ def finish_ride(
 
     result = update_ride_status(db, ride_id, "FINALIZADO")
 
-    # 🔥 Notificar operadores
+    # 🔥 Notificar operadores y pasajero
     background_tasks.add_task(
         manager.broadcast_to_operators,
+        {"event": "ride_finished", "ride_id": ride_id}
+    )
+    background_tasks.add_task(
+        manager.send_to_passenger,
+        ride_id,
         {"event": "ride_finished", "ride_id": ride_id}
     )
 

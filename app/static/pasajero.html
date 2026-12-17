@@ -546,9 +546,9 @@ select.field-input option { background: #161b26; }
 
   <!-- ══ CONFIRMADO ════════════════════════════ -->
   <div id="screen-confirmado">
-    <div class="confirm-banner">
-      <span>✓</span>
-      <span>¡Mototaxi en camino!</span>
+    <div class="confirm-banner" id="conf-banner">
+      <span id="conf-banner-icon">⏳</span>
+      <span id="conf-banner-text">Esperando confirmación...</span>
     </div>
     <div class="confirm-body">
       <div class="confirm-row">
@@ -579,8 +579,8 @@ select.field-input option { background: #161b26; }
         <div class="tarifa-big-label">Tarifa estimada</div>
         <div class="tarifa-big-value" id="conf-tarifa">5<small>Bs.</small></div>
       </div>
-      <div style="font-size:12px;color:var(--muted);text-align:center;margin-top:-4px">
-        El conductor ya fue notificado y está en camino
+      <div id="conf-substatus" style="font-size:12px;color:var(--muted);text-align:center;margin-top:-4px">
+        El conductor fue notificado. Esperando que acepte...
       </div>
     </div>
     <button class="btn-nuevo" onclick="nuevoViaje()">+ Pedir otro mototaxi</button>
@@ -679,10 +679,12 @@ async function pedirMototaxi() {
       document.getElementById('conf-placa').textContent     = placa;
       document.getElementById('conf-destino').textContent   = destino;
       document.getElementById('conf-tarifa').innerHTML      = `5<small>Bs.</small>`;
+      setEstadoConfirmado('⏳', 'Esperando confirmación...', 'El conductor fue notificado. Esperando que acepte...', '');
 
       if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
       mostrar('screen-confirmado');
-      toast('¡Conductor asignado! Está en camino 🏍️');
+      conectarWSPasajero(data.ride_id);
+      toast('Conductor asignado — esperando confirmación');
     }
 
   } catch(e) {
@@ -691,11 +693,67 @@ async function pedirMototaxi() {
   }
 }
 
+let passengerWs = null;
+
+function setEstadoConfirmado(icon, titulo, subtitulo, bgColor) {
+  document.getElementById('conf-banner-icon').textContent = icon;
+  document.getElementById('conf-banner-text').textContent = titulo;
+  document.getElementById('conf-substatus').textContent   = subtitulo;
+  document.getElementById('conf-banner').style.background = bgColor || '';
+}
+
+function cerrarWSPasajero() {
+  if (passengerWs) {
+    passengerWs.onclose = null;
+    passengerWs.close();
+    passengerWs = null;
+  }
+}
+
+function conectarWSPasajero(rideId) {
+  cerrarWSPasajero();
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  const host  = location.hostname;
+  const port  = (host === 'localhost' || host === '127.0.0.1') ? ':8000' : '';
+  passengerWs = new WebSocket(`${proto}://${host}${port}/ws/passenger?ride_id=${rideId}`);
+
+  passengerWs.onmessage = (e) => {
+    const msg = JSON.parse(e.data);
+    if (msg.event === 'ping') {
+      if (passengerWs && passengerWs.readyState === WebSocket.OPEN) {
+        passengerWs.send(JSON.stringify({ event: 'ping' }));
+      }
+      return;
+    }
+    if (msg.event === 'ride_accepted') {
+      setEstadoConfirmado('✓', '¡Mototaxi en camino!', 'El conductor aceptó tu viaje y va hacia ti', '');
+      if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+      toast('¡Conductor en camino! 🏍️');
+    } else if (msg.event === 'ride_started') {
+      setEstadoConfirmado('🚀', '¡Viaje en curso!', 'Vas camino a tu destino', '#2563eb');
+      if (navigator.vibrate) navigator.vibrate([200]);
+      toast('Viaje iniciado 🚀');
+    } else if (msg.event === 'ride_finished') {
+      setEstadoConfirmado('🏁', '¡Viaje finalizado!', 'Llegaste a tu destino. ¡Gracias por viajar!', '#16a34a');
+      if (navigator.vibrate) navigator.vibrate([150, 100, 150]);
+      toast('¡Llegaste a tu destino! 🏁');
+      cerrarWSPasajero();
+    } else if (msg.event === 'ride_cancelled') {
+      setEstadoConfirmado('✕', 'Viaje cancelado', 'El conductor no pudo tomar el viaje. Toca abajo para pedir otro.', '#dc2626');
+      if (navigator.vibrate) navigator.vibrate([300]);
+      toast('Viaje cancelado — puedes pedir otro');
+      cerrarWSPasajero();
+    }
+  };
+}
+
 function cancelar() {
+  cerrarWSPasajero();
   mostrar('screen-form');
 }
 
 function nuevoViaje() {
+  cerrarWSPasajero();
   document.getElementById('input-destino').value = '';
   document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
   document.getElementById('error-msg').textContent = '';

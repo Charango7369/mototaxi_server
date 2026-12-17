@@ -10,6 +10,9 @@ class ConnectionManager:
         # operadores conectados
         self.operators: List[WebSocket] = []
 
+        # ride_id -> lista de conexiones de pasajero
+        self.passengers: Dict[int, List[WebSocket]] = {}
+
     # ─────────────────────────────
     # DRIVER
     # ─────────────────────────────
@@ -64,6 +67,27 @@ class ConnectionManager:
 
         for ws in dead:
             self.operators.remove(ws)
+
+    # ─────────────────────────────
+    # PASAJERO (por ride_id)
+    # ─────────────────────────────
+    def disconnect_passenger(self, ride_id: int, websocket: WebSocket):
+        if ride_id in self.passengers:
+            if websocket in self.passengers[ride_id]:
+                self.passengers[ride_id].remove(websocket)
+            if not self.passengers[ride_id]:
+                del self.passengers[ride_id]
+
+    async def send_to_passenger(self, ride_id: int, data: dict):
+        connections = self.passengers.get(ride_id, [])
+        dead = []
+        for ws in connections:
+            try:
+                await ws.send_json(data)
+            except Exception:
+                dead.append(ws)
+        for ws in dead:
+            self.disconnect_passenger(ride_id, ws)
 
     # ─────────────────────────────
     # 🔥 TIEMPO REAL (UBER MODE)
