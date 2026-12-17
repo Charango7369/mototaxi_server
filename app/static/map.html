@@ -405,9 +405,26 @@ async function cargarVialesActivos(){
           <span class="ride-status status-${r.status}">${r.status}</span>
         </div>
         <div class="ride-destino">${r.destino||'—'}</div>
-        <div class="ride-meta">${r.passenger_phone||'—'} · Bs.${r.tarifa}</div>
+        <div class="ride-meta" style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+          <span>${r.passenger_phone||'—'} · Bs.${r.tarifa}</span>
+          <button onclick="cancelarViaje(${r.ride_id})" style="background:rgba(232,64,64,.15);color:var(--danger);border:1px solid rgba(232,64,64,.4);border-radius:3px;padding:2px 7px;font-family:var(--mono);font-size:10px;cursor:pointer">✕ Cancelar</button>
+        </div>
       </div>`).join('');
   }catch(e){}
+}
+
+async function cancelarViaje(rideId){
+  if(!confirm(`¿Cancelar viaje #${rideId} y liberar al conductor?`)) return;
+  try{
+    const res = await fetch(`${API}/ride/${rideId}/cancel`, {method:'POST'});
+    if(res.ok){
+      toast(`Viaje #${rideId} cancelado ✓`, 'ok');
+      logEvento(`Viaje #${rideId} cancelado por operador`);
+      await cargarTodo();
+    } else {
+      toast('No se pudo cancelar el viaje', 'err');
+    }
+  }catch(e){ toast('Error de conexión', 'err'); }
 }
 
 // ── TAB CONDUCTORES ──────────────────────────────────
