@@ -2,6 +2,7 @@ from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
+from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
 import os
 
@@ -29,6 +30,11 @@ app.include_router(stats_router.router)
 app.include_router(monitor_router.router)
 
 Base.metadata.create_all(bind=engine)
+
+with engine.begin() as conn:
+    driver_cols = [c["name"] for c in inspect(conn).get_columns("drivers")]
+    if "last_seen" not in driver_cols:
+        conn.execute(text("ALTER TABLE drivers ADD COLUMN last_seen TIMESTAMP WITH TIME ZONE"))
 
 
 # ── RUTAS DIRECTAS A HTMLS ────────────────────────────────────────

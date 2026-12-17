@@ -1,7 +1,9 @@
 from fastapi import APIRouter, Depends, BackgroundTasks, HTTPException, UploadFile, File, Form
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from typing import Optional
+from datetime import datetime, timedelta, timezone
 import shutil, uuid, os
 
 from app.database import get_db
@@ -68,6 +70,21 @@ async def registro_conductor(
             "mensaje": "Registro enviado. El operador debe aprobarlo."}
 
 
+DRIVER_TTL_MINUTES = 5
+
+
+def expirar_conductores_inactivos(db: Session, minutos: int = DRIVER_TTL_MINUTES):
+    limite = datetime.now(timezone.utc) - timedelta(minutes=minutos)
+    expirados = db.query(Driver).filter(
+        Driver.estado == "DISPONIBLE",
+        or_(Driver.last_seen.is_(None), Driver.last_seen < limite),
+    ).all()
+    if expirados:
+        for d in expirados:
+            d.estado = "INACTIVO"
+        db.commit()
+
+
 @router.post("/login")
 def login_driver(data: DriverLogin, db: Session = Depends(get_db)):
     driver = db.query(Driver).filter(Driver.telefono == data.telefono).first()
@@ -77,6 +94,10 @@ def login_driver(data: DriverLogin, db: Session = Depends(get_db)):
         raise HTTPException(status_code=403, detail="Tu registro está pendiente de aprobación")
     if driver.estado_registro == "RECHAZADO":
         raise HTTPException(status_code=403, detail="Tu registro fue rechazado. Contacta a tu sindicato")
+    driver.last_seen = datetime.now(timezone.utc)
+    if driver.estado == "INACTIVO":
+        driver.estado = "DISPONIBLE"
+    db.commit()
     return {"status": "ok", "driver_id": driver.id, "nombre": driver.nombre,
             "sindicato_id": driver.sindicato_id,
             "token": crear_token(driver.id, driver.sindicato_id)}
@@ -90,7 +111,12 @@ def update_location(
     driver = db.query(Driver).filter(Driver.id == driver_id).first()
     if not driver:
         raise HTTPException(status_code=404, detail="Conductor no encontrado")
-    driver.lat = lat; driver.lon = lon; db.commit()
+    driver.lat = lat
+    driver.lon = lon
+    driver.last_seen = datetime.now(timezone.utc)
+    if driver.estado == "INACTIVO" and driver.estado_registro == "APROBADO":
+        driver.estado = "DISPONIBLE"
+    db.commit()
     background_tasks.add_task(manager.broadcast_to_operators, {
         "driver_id":    driver_id,
         "nombre":       driver.nombre,
@@ -116,13 +142,15 @@ def conductores_pendientes(sindicato_id: int = None, db: Session = Depends(get_d
 
 @router.get("/lista/todos")
 def todos_conductores(sindicato_id: int = None, db: Session = Depends(get_db)):
+    expirar_conductores_inactivos(db)
     q = db.query(Driver)
     if sindicato_id:
         q = q.filter(Driver.sindicato_id == sindicato_id)
     return [{"driver_id": d.id, "nombre": d.nombre, "telefono": d.telefono,
              "placa": d.placa, "sindicato_id": d.sindicato_id,
              "estado": d.estado, "estado_registro": d.estado_registro,
-             "foto_url": d.foto_url, "lat": d.lat, "lon": d.lon}
+             "foto_url": d.foto_url, "lat": d.lat, "lon": d.lon,
+             "last_seen": d.last_seen.isoformat() if d.last_seen else None}
             for d in q.all()]
 
 

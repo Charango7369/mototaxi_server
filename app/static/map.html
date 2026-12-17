@@ -367,6 +367,13 @@ async function cargarConductoresEnMapa(){
     const data = await res.json();
     let cargados = 0;
     data.forEach(d => {
+      if (d.estado === 'INACTIVO' || d.estado_registro !== 'APROBADO') {
+        if (drivers[d.driver_id]) {
+          map.removeLayer(drivers[d.driver_id].marker);
+          delete drivers[d.driver_id];
+        }
+        return;
+      }
       if (d.lat && d.lon && d.lat !== 0 && d.lon !== 0) {
         actualizarConductor({
           driver_id:    d.driver_id,
@@ -380,7 +387,8 @@ async function cargarConductoresEnMapa(){
         cargados++;
       }
     });
-    logEvento(cargados + ' conductores cargados en mapa');
+    logEvento(cargados + ' conductores activos en mapa');
+    renderDriverList();
     actualizarContadores();
   } catch(e) {
     logEvento('Error cargando conductores');

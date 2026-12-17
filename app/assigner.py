@@ -1,5 +1,6 @@
 # app/assigner.py
 import math
+from datetime import datetime, timedelta, timezone
 from sqlalchemy.orm import Session
 from app.models import Driver
 
@@ -14,7 +15,12 @@ def distance(lat1, lon1, lat2, lon2):
 
 
 def find_nearest_driver(db: Session, ride_request, sindicato_id: int = None):
-    query = db.query(Driver).filter(Driver.estado == "DISPONIBLE", Driver.estado_registro == "APROBADO")
+    limite = datetime.now(timezone.utc) - timedelta(minutes=5)
+    query = db.query(Driver).filter(
+        Driver.estado == "DISPONIBLE",
+        Driver.estado_registro == "APROBADO",
+        Driver.last_seen >= limite,
+    )
 
     if sindicato_id:
         query = query.filter(Driver.sindicato_id == sindicato_id)
@@ -25,7 +31,7 @@ def find_nearest_driver(db: Session, ride_request, sindicato_id: int = None):
     min_dist = float("inf")
 
     for d in drivers:
-        if d.lat is None or d.lon is None:
+        if d.lat is None or d.lon is None or (d.lat == 0.0 and d.lon == 0.0):
             continue
         dist = distance(ride_request.origin_lat, ride_request.origin_lon, d.lat, d.lon)
         if dist < min_dist:

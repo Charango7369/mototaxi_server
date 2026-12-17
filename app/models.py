@@ -35,6 +35,7 @@ class Driver(Base):
     estado           = Column(String, default="DISPONIBLE")
     estado_registro  = Column(String, default="PENDIENTE")
     foto_url         = Column(String, nullable=True)
+    last_seen        = Column(DateTime(timezone=True), nullable=True)
     # DISPONIBLE | OCUPADO | INACTIVO
 
     sindicato = relationship("Sindicato", back_populates="conductores")
