@@ -1,0 +1,130 @@
+from fastapi import APIRouter, BackgroundTasks, Depends, Request
+from sqlalchemy.orm import Session
+import os
+
+from app.database import get_db
+from app.models import Driver, Ride
+from app.services.ride_service import update_ride_status
+from app.websocket_manager import manager
+from app.telegram_bot import enviar_mensaje_telegram, responder_callback_telegram
+
+router = APIRouter(prefix="/telegram", tags=["Telegram"])
+
+
+@router.post("/webhook")
+async def telegram_webhook(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    update = await request.json()
+
+    # 1) Mensajes de texto: /start <telefono> o solo <telefono> para vincular
+    message = update.get("message")
+    if message:
+        chat_id = str(message.get("chat", {}).get("id", ""))
+        text = (message.get("text") or "").strip()
+        if not chat_id:
+            return {"ok": True}
+
+        telefono = ""
+        if text.startswith("/start"):
+            parts = text.split(maxsplit=1)
+            if len(parts) == 2:
+                telefono = parts[1].strip()
+        elif text.isdigit() and len(text) >= 7:
+            telefono = text
+
+        if not telefono:
+            enviar_mensaje_telegram(
+                chat_id,
+                "👋 Hola! Para recibir alertas de viajes, envía tu <b>número de teléfono</b> registrado (ej: <code>70000001</code>).",
+            )
+            return {"ok": True}
+
+        driver = db.query(Driver).filter(Driver.telefono == telefono).first()
+        if not driver:
+            enviar_mensaje_telegram(
+                chat_id,
+                f"❌ No encontré ningún conductor con el teléfono <code>{telefono}</code>.",
+            )
+            return {"ok": True}
+
+        driver.telegram_chat_id = chat_id
+        db.commit()
+        enviar_mensaje_telegram(
+            chat_id,
+            f"✅ ¡Listo, <b>{driver.nombre}</b>! Tu Telegram quedó vinculado.\n"
+            f"Aquí recibirás alertas inmediatas cuando te asignen un viaje.",
+        )
+        return {"ok": True}
+
+    # 2) Botones inline: accept:<ride_id> | cancel:<ride_id>
+    callback = update.get("callback_query")
+    if callback:
+        cb_id = callback.get("id", "")
+        chat_id = str(callback.get("message", {}).get("chat", {}).get("id", ""))
+        data = callback.get("data", "")
+
+        if ":" not in data:
+            responder_callback_telegram(cb_id, "Acción inválida")
+            return {"ok": True}
+
+        action, ride_id_str = data.split(":", 1)
+        if not ride_id_str.isdigit():
+            responder_callback_telegram(cb_id, "Viaje inválido")
+            return {"ok": True}
+
+        ride_id = int(ride_id_str)
+        ride = db.query(Ride).filter(Ride.id == ride_id).first()
+        if not ride:
+            responder_callback_telegram(cb_id, "Viaje no encontrado")
+            return {"ok": True}
+
+        driver = db.query(Driver).filter(Driver.id == ride.driver_id).first()
+        if not driver or driver.telegram_chat_id != chat_id:
+            responder_callback_telegram(cb_id, "Este viaje no te pertenece")
+            return {"ok": True}
+
+        if action == "accept":
+            res = update_ride_status(db, ride_id, "ACEPTADO")
+            if "error" in res:
+                responder_callback_telegram(cb_id, res["error"])
+                return {"ok": True}
+            background_tasks.add_task(
+                manager.broadcast_to_operators,
+                {"event": "ride_accepted", "ride_id": ride_id, "driver_id": driver.id},
+            )
+            background_tasks.add_task(
+                manager.send_to_passenger,
+                ride_id,
+                {"event": "ride_accepted", "ride_id": ride_id, "driver_id": driver.id},
+            )
+            responder_callback_telegram(cb_id, "✅ Viaje aceptado")
+            public_domain = os.getenv("RAILWAY_PUBLIC_DOMAIN", "")
+            panel_url = f"https://{public_domain}/conductor" if public_domain else ""
+            msg_ok = f"✅ <b>Viaje #{ride_id} ACEPTADO</b>. Dirígete por el pasajero ({ride.passenger_phone})."
+            if panel_url:
+                msg_ok += f"\nAbre tu panel para iniciar/finalizar: {panel_url}"
+            enviar_mensaje_telegram(chat_id, msg_ok)
+
+        elif action == "cancel":
+            if ride.status in ("FINALIZADO", "CANCELADO"):
+                responder_callback_telegram(cb_id, f"Ya está {ride.status}")
+                return {"ok": True}
+            driver.estado = "DISPONIBLE"
+            ride.status = "CANCELADO"
+            db.commit()
+            background_tasks.add_task(
+                manager.broadcast_to_operators,
+                {"event": "ride_cancelled", "ride_id": ride_id},
+            )
+            background_tasks.add_task(
+                manager.send_to_passenger,
+                ride_id,
+                {"event": "ride_cancelled", "ride_id": ride_id},
+            )
+            responder_callback_telegram(cb_id, "❌ Viaje rechazado")
+            enviar_mensaje_telegram(chat_id, f"❌ Viaje #{ride_id} rechazado. Sigues DISPONIBLE.")
+
+    return {"ok": True}

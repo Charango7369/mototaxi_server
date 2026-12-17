@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 import os
 
 from app.database import Base, engine, get_db
-from app.routers import driver_router, ride_router, ws_router, stats_router, monitor_router
+from app.routers import driver_router, ride_router, ws_router, stats_router, monitor_router, telegram_router
 
 app = FastAPI(title="MototaxiServer - Apolo")
 
@@ -28,6 +28,7 @@ app.include_router(ride_router.router)
 app.include_router(ws_router.router)
 app.include_router(stats_router.router)
 app.include_router(monitor_router.router)
+app.include_router(telegram_router.router)
 
 Base.metadata.create_all(bind=engine)
 
@@ -35,6 +36,8 @@ with engine.begin() as conn:
     driver_cols = [c["name"] for c in inspect(conn).get_columns("drivers")]
     if "last_seen" not in driver_cols:
         conn.execute(text("ALTER TABLE drivers ADD COLUMN last_seen TIMESTAMP WITH TIME ZONE"))
+    if "telegram_chat_id" not in driver_cols:
+        conn.execute(text("ALTER TABLE drivers ADD COLUMN telegram_chat_id VARCHAR"))
 
 
 # ── RUTAS DIRECTAS A HTMLS ────────────────────────────────────────

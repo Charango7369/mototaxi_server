@@ -36,6 +36,7 @@ class Driver(Base):
     estado_registro  = Column(String, default="PENDIENTE")
     foto_url         = Column(String, nullable=True)
     last_seen        = Column(DateTime(timezone=True), nullable=True)
+    telegram_chat_id = Column(String, nullable=True)
     # DISPONIBLE | OCUPADO | INACTIVO
 
     sindicato = relationship("Sindicato", back_populates="conductores")

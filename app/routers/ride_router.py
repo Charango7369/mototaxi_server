@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, BackgroundTasks, HTTPException
 from sqlalchemy.orm import Session
+import os
 
 from app.database import get_db
 from app.schemas import RideRequest
@@ -8,6 +9,7 @@ from app.models import Ride, Driver
 from app.services.ride_service import update_ride_status
 from app.websocket_manager import manager
 from app.dependencies import get_current_driver
+from app.telegram_bot import notificar_viaje_telegram
 
 router = APIRouter(prefix="/ride", tags=["Rides"])
 
@@ -43,7 +45,7 @@ async def request_ride(
     db.commit()
     db.refresh(ride)
 
-    # 🔥 Notificar al conductor
+    # 🔥 Notificar al conductor (WebSocket + Telegram si está vinculado)
     background_tasks.add_task(
         manager.send_to_driver,
         driver_id,
@@ -57,6 +59,20 @@ async def request_ride(
             "tarifa": data.tarifa
         }
     )
+
+    driver_obj = db.query(Driver).filter(Driver.id == driver_id).first()
+    if driver_obj and driver_obj.telegram_chat_id:
+        public_domain = os.getenv("RAILWAY_PUBLIC_DOMAIN", "")
+        app_url = f"https://{public_domain}" if public_domain else ""
+        background_tasks.add_task(
+            notificar_viaje_telegram,
+            driver_obj.telegram_chat_id,
+            ride.id,
+            data.destino,
+            data.passenger_phone,
+            data.tarifa,
+            app_url,
+        )
 
     # 🔥 NUEVO: Notificar a operadores
     background_tasks.add_task(
