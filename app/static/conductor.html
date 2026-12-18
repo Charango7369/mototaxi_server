@@ -769,6 +769,10 @@ input::placeholder { color: var(--muted); }
       <div class="viaje-destino-chip">
         Destino: <strong id="viaje-destino-chip">—</strong>
       </div>
+      <a id="btn-wa-pasajero" href="#" target="_blank" rel="noopener"
+         style="display:none;width:100%;text-align:center;background:#16a34a;color:#fff;font-family:var(--syne);font-weight:700;font-size:14px;padding:13px;border-radius:12px;text-decoration:none">
+        💬 WhatsApp al pasajero
+      </a>
       <button class="btn-estado btn-iniciar" id="btn-accion" onclick="accionViaje()">
         Iniciar viaje
       </button>
@@ -1092,6 +1096,7 @@ async function sincronizarViajeActivo() {
       document.getElementById('btn-accion').textContent = 'Iniciar viaje';
       document.getElementById('btn-accion').className = 'btn-estado btn-iniciar';
       document.getElementById('btn-accion').onclick = accionViaje;
+      actualizarBotonWhatsApp(data);
       setEstadoPill('OCUPADO');
     } else if (data.status === 'EN_VIAJE') {
       clearInterval(countdownInterval);
@@ -1106,6 +1111,7 @@ async function sincronizarViajeActivo() {
       document.getElementById('btn-accion').textContent = 'Finalizar viaje';
       document.getElementById('btn-accion').className = 'btn-estado btn-finalizar';
       document.getElementById('btn-accion').onclick = accionViaje;
+      actualizarBotonWhatsApp(data);
       setEstadoPill('OCUPADO');
     }
   } catch (e) {}
@@ -1173,6 +1179,7 @@ async function aceptarViaje() {
   document.getElementById('btn-accion').textContent = 'Iniciar viaje';
   document.getElementById('btn-accion').className = 'btn-estado btn-iniciar';
   document.getElementById('btn-accion').onclick = accionViaje;
+  actualizarBotonWhatsApp(rideActual);
 
   document.getElementById('ws-text').textContent = 'Viaje aceptado — en camino al pasajero';
   mostrarToast('Viaje aceptado ✓');
@@ -1226,6 +1233,20 @@ async function accionViaje() {
 }
 
 // ── HELPERS ──────────────────────────────────────
+function actualizarBotonWhatsApp(ride) {
+  const btn = document.getElementById('btn-wa-pasajero');
+  if (!btn || !ride || !ride.passenger_phone) {
+    if (btn) btn.style.display = 'none';
+    return;
+  }
+  let tel = String(ride.passenger_phone).replace(/\D/g, '');
+  if (tel.length === 8) tel = '591' + tel;
+  const nombre = (driverData && driverData.nombre) ? driverData.nombre : 'tu mototaxista';
+  const msg = encodeURIComponent(`Hola, soy ${nombre} de MotoApolo. Ya acepté tu viaje a ${ride.destino || 'tu destino'}. ¿Dónde exactamente te recojo?`);
+  btn.href = `https://wa.me/${tel}?text=${msg}`;
+  btn.style.display = 'block';
+}
+
 function setEstadoPill(estado) {
   const pill = document.getElementById('estado-pill');
   if (estado === 'DISPONIBLE') {

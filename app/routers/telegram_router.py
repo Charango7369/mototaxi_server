@@ -1,6 +1,7 @@
 from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from sqlalchemy.orm import Session
 import os
+import urllib.parse
 
 from app.database import get_db
 from app.models import Driver, Ride
@@ -101,17 +102,26 @@ async def telegram_webhook(
                 {"event": "ride_accepted", "ride_id": ride_id, "driver_id": driver.id},
             )
             responder_callback_telegram(cb_id, "✅ Viaje aceptado")
+            tel_limpio = "".join(c for c in (ride.passenger_phone or "") if c.isdigit())
+            if len(tel_limpio) == 8:
+                tel_limpio = f"591{tel_limpio}"
+            wa_text = urllib.parse.quote(
+                f"Hola, soy {driver.nombre} de MotoApolo (placa {driver.placa or 'moto'}). "
+                f"Ya acepté tu viaje a {ride.destino or 'tu destino'}. ¿Dónde exactamente te recojo?"
+            )
+            wa_row = [{"text": "💬 WhatsApp al pasajero", "url": f"https://wa.me/{tel_limpio}?text={wa_text}"}] if tel_limpio else []
+            keyboard = [
+                [{"text": "🚀 Iniciar viaje", "callback_data": f"start:{ride_id}"}],
+            ]
+            if wa_row:
+                keyboard.append(wa_row)
+            keyboard.append([{"text": "❌ Cancelar viaje", "callback_data": f"cancel:{ride_id}"}])
             enviar_mensaje_telegram(
                 chat_id,
                 f"✅ <b>Viaje #{ride_id} ACEPTADO</b>\n"
                 f"📍 Destino: {ride.destino or 'Sin especificar'}\n"
                 f"📱 Pasajero: {ride.passenger_phone}",
-                {
-                    "inline_keyboard": [
-                        [{"text": "🚀 Iniciar viaje", "callback_data": f"start:{ride_id}"}],
-                        [{"text": "❌ Cancelar viaje", "callback_data": f"cancel:{ride_id}"}],
-                    ]
-                },
+                {"inline_keyboard": keyboard},
             )
 
         elif action == "start":

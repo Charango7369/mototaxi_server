@@ -583,7 +583,7 @@ select.field-input option { background: #161b26; }
         El conductor fue notificado. Esperando que acepte...
       </div>
     </div>
-    <button class="btn-nuevo" onclick="nuevoViaje()">+ Pedir otro mototaxi</button>
+    <button class="btn-nuevo" id="btn-nuevo-viaje" style="display:none" onclick="nuevoViaje()">+ Pedir otro mototaxi</button>
   </div>
 
   <!-- ══ SIN CONDUCTOR ═════════════════════════ -->
@@ -680,6 +680,7 @@ async function pedirMototaxi() {
       document.getElementById('conf-destino').textContent   = destino;
       document.getElementById('conf-tarifa').innerHTML      = `5<small>Bs.</small>`;
       setEstadoConfirmado('⏳', 'Esperando confirmación...', 'El conductor fue notificado. Esperando que acepte...', '');
+      document.getElementById('btn-nuevo-viaje').style.display = 'none';
 
       if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
       mostrar('screen-confirmado');
@@ -735,11 +736,13 @@ function conectarWSPasajero(rideId) {
       toast('Viaje iniciado 🚀');
     } else if (msg.event === 'ride_finished') {
       setEstadoConfirmado('🏁', '¡Viaje finalizado!', 'Llegaste a tu destino. ¡Gracias por viajar!', '#16a34a');
+      document.getElementById('btn-nuevo-viaje').style.display = 'block';
       if (navigator.vibrate) navigator.vibrate([150, 100, 150]);
       toast('¡Llegaste a tu destino! 🏁');
       cerrarWSPasajero();
     } else if (msg.event === 'ride_cancelled') {
       setEstadoConfirmado('✕', 'Viaje cancelado', 'El conductor no pudo tomar el viaje. Toca abajo para pedir otro.', '#dc2626');
+      document.getElementById('btn-nuevo-viaje').style.display = 'block';
       if (navigator.vibrate) navigator.vibrate([300]);
       toast('Viaje cancelado — puedes pedir otro');
       cerrarWSPasajero();
