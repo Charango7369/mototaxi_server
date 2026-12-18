@@ -1243,7 +1243,10 @@ function actualizarBotonWhatsApp(ride) {
   if (tel.length === 8) tel = '591' + tel;
   const nombre = (driverData && driverData.nombre) ? driverData.nombre : 'tu mototaxista';
   const msg = encodeURIComponent(`Hola, soy ${nombre} de MotoApolo. Ya acepté tu viaje a ${ride.destino || 'tu destino'}. ¿Dónde exactamente te recojo?`);
-  btn.href = `https://wa.me/${tel}?text=${msg}`;
+  const isAndroid = /Android/i.test(navigator.userAgent);
+  btn.href = isAndroid
+    ? `whatsapp://send?phone=${tel}&text=${msg}`
+    : `https://wa.me/${tel}?text=${msg}`;
   btn.style.display = 'block';
 }
 
