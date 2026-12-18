@@ -824,6 +824,7 @@ async function doLogin() {
     mostrarPantallaMain();
     conectarWS();
     iniciarGeolocalizacion();
+    sincronizarViajeActivo();
     activarWakeLock(); // mantener pantalla encendida en Android
 
   } catch(e) {
@@ -882,14 +883,17 @@ async function activarWakeLock() {
   } catch(e) { console.log('WakeLock no disponible:', e); }
 }
 
-// Reactivar WakeLock y refrescar GPS cuando la pestaña vuelve al foco
+// Reactivar WakeLock y refrescar GPS + viaje activo cuando la pestaña vuelve al foco
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
     activarWakeLock();
-    if (driverData && navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(enviarUbicacion, errorGeo, {
-        enableHighAccuracy: geoHighAccuracy, timeout: 15000, maximumAge: 0
-      });
+    if (driverData) {
+      sincronizarViajeActivo();
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(enviarUbicacion, errorGeo, {
+          enableHighAccuracy: geoHighAccuracy, timeout: 15000, maximumAge: 0
+        });
+      }
     }
   }
 });
@@ -1048,6 +1052,63 @@ function conectarWS() {
   setInterval(() => {
     if (ws && ws.readyState === WebSocket.OPEN) ws.send('ping');
   }, 10000);
+}
+
+// ── SINCRONIZAR VIAJE ACTIVO (al entrar o volver al foco) ──
+async function sincronizarViajeActivo() {
+  if (!driverData) return;
+  try {
+    const res = await fetch(`${API}/driver/${driverData.driver_id}/active-ride`);
+    if (!res.ok) return;
+    const data = await res.json();
+
+    if (!data.active) {
+      if (rideActual) {
+        clearInterval(countdownInterval);
+        rideActual = null;
+        viajeEnCurso = false;
+        document.getElementById('ride-card').style.display = 'none';
+        document.getElementById('en-viaje-state').style.display = 'none';
+        document.getElementById('waiting-state').style.display = 'flex';
+        setEstadoPill('DISPONIBLE');
+      }
+      return;
+    }
+
+    if (data.status === 'ASIGNADO') {
+      if (!rideActual || rideActual.ride_id !== data.ride_id) {
+        recibirViaje(data);
+      }
+    } else if (data.status === 'ACEPTADO') {
+      clearInterval(countdownInterval);
+      rideActual = data;
+      viajeEnCurso = false;
+      document.getElementById('waiting-state').style.display = 'none';
+      document.getElementById('ride-card').style.display = 'none';
+      document.getElementById('en-viaje-state').style.display = 'flex';
+      document.getElementById('viaje-destino-chip').textContent = data.destino || 'Sin especificar';
+      document.getElementById('viaje-status-value').textContent = 'ACEPTADO';
+      document.getElementById('viaje-emoji').textContent = '🏍️';
+      document.getElementById('btn-accion').textContent = 'Iniciar viaje';
+      document.getElementById('btn-accion').className = 'btn-estado btn-iniciar';
+      document.getElementById('btn-accion').onclick = accionViaje;
+      setEstadoPill('OCUPADO');
+    } else if (data.status === 'EN_VIAJE') {
+      clearInterval(countdownInterval);
+      rideActual = data;
+      viajeEnCurso = true;
+      document.getElementById('waiting-state').style.display = 'none';
+      document.getElementById('ride-card').style.display = 'none';
+      document.getElementById('en-viaje-state').style.display = 'flex';
+      document.getElementById('viaje-destino-chip').textContent = data.destino || 'Sin especificar';
+      document.getElementById('viaje-status-value').textContent = 'EN VIAJE';
+      document.getElementById('viaje-emoji').textContent = '🚀';
+      document.getElementById('btn-accion').textContent = 'Finalizar viaje';
+      document.getElementById('btn-accion').className = 'btn-estado btn-finalizar';
+      document.getElementById('btn-accion').onclick = accionViaje;
+      setEstadoPill('OCUPADO');
+    }
+  } catch (e) {}
 }
 
 // ── RECIBIR VIAJE ─────────────────────────────────

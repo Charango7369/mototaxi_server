@@ -101,12 +101,67 @@ async def telegram_webhook(
                 {"event": "ride_accepted", "ride_id": ride_id, "driver_id": driver.id},
             )
             responder_callback_telegram(cb_id, "✅ Viaje aceptado")
-            public_domain = os.getenv("RAILWAY_PUBLIC_DOMAIN", "")
-            panel_url = f"https://{public_domain}/conductor" if public_domain else ""
-            msg_ok = f"✅ <b>Viaje #{ride_id} ACEPTADO</b>. Dirígete por el pasajero ({ride.passenger_phone})."
-            if panel_url:
-                msg_ok += f"\nAbre tu panel para iniciar/finalizar: {panel_url}"
-            enviar_mensaje_telegram(chat_id, msg_ok)
+            enviar_mensaje_telegram(
+                chat_id,
+                f"✅ <b>Viaje #{ride_id} ACEPTADO</b>\n"
+                f"📍 Destino: {ride.destino or 'Sin especificar'}\n"
+                f"📱 Pasajero: {ride.passenger_phone}",
+                {
+                    "inline_keyboard": [
+                        [{"text": "🚀 Iniciar viaje", "callback_data": f"start:{ride_id}"}],
+                        [{"text": "❌ Cancelar viaje", "callback_data": f"cancel:{ride_id}"}],
+                    ]
+                },
+            )
+
+        elif action == "start":
+            res = update_ride_status(db, ride_id, "EN_VIAJE")
+            if "error" in res:
+                responder_callback_telegram(cb_id, res["error"])
+                return {"ok": True}
+            background_tasks.add_task(
+                manager.broadcast_to_operators,
+                {"event": "ride_started", "ride_id": ride_id},
+            )
+            background_tasks.add_task(
+                manager.send_to_passenger,
+                ride_id,
+                {"event": "ride_started", "ride_id": ride_id},
+            )
+            responder_callback_telegram(cb_id, "🚀 Viaje iniciado")
+            enviar_mensaje_telegram(
+                chat_id,
+                f"🚀 <b>Viaje #{ride_id} EN CURSO</b>\n"
+                f"📍 Destino: {ride.destino or 'Sin especificar'}",
+                {
+                    "inline_keyboard": [
+                        [{"text": "🏁 Finalizar viaje", "callback_data": f"finish:{ride_id}"}],
+                    ]
+                },
+            )
+
+        elif action == "finish":
+            res = update_ride_status(db, ride_id, "FINALIZADO")
+            if "error" in res:
+                responder_callback_telegram(cb_id, res["error"])
+                return {"ok": True}
+            driver.estado = "DISPONIBLE"
+            db.commit()
+            background_tasks.add_task(
+                manager.broadcast_to_operators,
+                {"event": "ride_finished", "ride_id": ride_id},
+            )
+            background_tasks.add_task(
+                manager.send_to_passenger,
+                ride_id,
+                {"event": "ride_finished", "ride_id": ride_id},
+            )
+            responder_callback_telegram(cb_id, "🏁 Viaje finalizado")
+            enviar_mensaje_telegram(
+                chat_id,
+                f"🏁 <b>Viaje #{ride_id} FINALIZADO</b> ({ride.tarifa or 5} Bs.).\n"
+                f"Ya estás <b>DISPONIBLE</b> nuevamente.",
+            )
 
         elif action == "cancel":
             if ride.status in ("FINALIZADO", "CANCELADO"):

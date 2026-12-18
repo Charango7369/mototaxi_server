@@ -228,6 +228,31 @@ def get_driver_rides(driver_id: int, db: Session = Depends(get_db)):
             for r in rides]
 
 
+@router.get("/{driver_id}/active-ride")
+def get_driver_active_ride(driver_id: int, db: Session = Depends(get_db)):
+    ride = (
+        db.query(Ride)
+        .filter(
+            Ride.driver_id == driver_id,
+            Ride.status.in_(["ASIGNADO", "ACEPTADO", "EN_VIAJE"]),
+        )
+        .order_by(Ride.created_at.desc())
+        .first()
+    )
+    if not ride:
+        return {"active": False}
+    return {
+        "active": True,
+        "ride_id": ride.id,
+        "origin_lat": ride.origin_lat,
+        "origin_lon": ride.origin_lon,
+        "destino": ride.destino,
+        "tarifa": ride.tarifa,
+        "passenger_phone": ride.passenger_phone,
+        "status": ride.status,
+    }
+
+
 @router.get("/{driver_id}/historial")
 def historial_conductor(driver_id: int, limit: int = 20, db: Session = Depends(get_db)):
     from app.models import Ride
