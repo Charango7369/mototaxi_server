@@ -1244,9 +1244,13 @@ function actualizarBotonWhatsApp(ride) {
   const nombre = (driverData && driverData.nombre) ? driverData.nombre : 'tu mototaxista';
   const msg = encodeURIComponent(`Hola, soy ${nombre} de MotoApolo. Ya acepté tu viaje a ${ride.destino || 'tu destino'}. ¿Dónde exactamente te recojo?`);
   const isAndroid = /Android/i.test(navigator.userAgent);
-  btn.href = isAndroid
-    ? `whatsapp://send?phone=${tel}&text=${msg}`
-    : `https://wa.me/${tel}?text=${msg}`;
+  if (isAndroid) {
+    btn.removeAttribute('target');
+    btn.href = `whatsapp://send?phone=${tel}&text=${msg}`;
+  } else {
+    btn.setAttribute('target', '_blank');
+    btn.href = `https://wa.me/${tel}?text=${msg}`;
+  }
   btn.style.display = 'block';
 }
 
