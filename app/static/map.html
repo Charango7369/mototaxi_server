@@ -555,7 +555,7 @@ function switchTab(tab){
 
 // ── CARGAR TODO ───────────────────────────────────────
 async function cargarTodo(){
-  await Promise.all([cargarConductoresEnMapa(), cargarVialesActivos(), cargarPendientes()]);
+  await Promise.all([cargarConductoresEnMapa(), cargarVialesActivos(), cargarPendientes(), cargarTodos()]);
   const now=new Date().toLocaleTimeString('es-BO',{hour12:false});
   logEvento('Datos actualizados '+now);
 }
