@@ -133,12 +133,16 @@ def rides_activos(
 def cancel_ride(
     ride_id: int,
     background_tasks: BackgroundTasks,
+    only_if_assigned: bool = False,
     db: Session = Depends(get_db)
 ):
     ride = db.query(Ride).filter(Ride.id == ride_id).first()
 
     if not ride:
         raise HTTPException(status_code=404, detail="Viaje no encontrado")
+
+    if only_if_assigned and ride.status != "ASIGNADO":
+        return {"status": "ignored", "current_status": ride.status, "ride_id": ride_id}
 
     if ride.status in ("FINALIZADO", "CANCELADO"):
         raise HTTPException(status_code=400, detail=f"No se puede cancelar un viaje {ride.status}")

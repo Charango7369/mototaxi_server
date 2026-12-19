@@ -1049,7 +1049,17 @@ function conectarWS() {
 
   ws.onmessage = (e) => {
     const data = JSON.parse(e.data);
-    if (data.event === 'ride_assigned') recibirViaje(data);
+    if (data.event === 'ride_assigned') {
+      recibirViaje(data);
+    } else if (
+      data.event === 'ride_accepted' ||
+      data.event === 'ride_started' ||
+      data.event === 'ride_finished' ||
+      data.event === 'ride_cancelled'
+    ) {
+      clearInterval(countdownInterval);
+      sincronizarViajeActivo();
+    }
   };
 
   ws.onclose = () => {
@@ -1158,7 +1168,7 @@ function recibirViaje(data) {
     document.getElementById('countdown').textContent = seg + 's';
     if (seg <= 0) {
       clearInterval(countdownInterval);
-      rechazarViaje();
+      rechazarViaje(true);
     }
   }, 1000);
 
@@ -1196,12 +1206,18 @@ async function aceptarViaje() {
 }
 
 // ── RECHAZAR VIAJE ────────────────────────────────
-async function rechazarViaje() {
+async function rechazarViaje(porTimeout = false) {
   clearInterval(countdownInterval);
   // Cancelar el viaje en el servidor para liberar al conductor
   if (rideActual) {
     try {
-      await fetch(`${API}/ride/${rideActual.ride_id}/cancel`, {method: 'POST'});
+      const qs = porTimeout ? '?only_if_assigned=true' : '';
+      const res = await fetch(`${API}/ride/${rideActual.ride_id}/cancel${qs}`, {method: 'POST'});
+      const data = await res.json();
+      if (data && data.status === 'ignored') {
+        await sincronizarViajeActivo();
+        return;
+      }
     } catch(e) {}
   }
   rideActual = null;

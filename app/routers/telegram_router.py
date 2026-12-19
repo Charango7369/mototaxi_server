@@ -101,6 +101,11 @@ async def telegram_webhook(
                 ride_id,
                 {"event": "ride_accepted", "ride_id": ride_id, "driver_id": driver.id},
             )
+            background_tasks.add_task(
+                manager.send_to_driver,
+                driver.id,
+                {"event": "ride_accepted", "ride_id": ride_id},
+            )
             responder_callback_telegram(cb_id, "✅ Viaje aceptado")
             tel_limpio = "".join(c for c in (ride.passenger_phone or "") if c.isdigit())
             if len(tel_limpio) == 8:
@@ -138,6 +143,11 @@ async def telegram_webhook(
                 ride_id,
                 {"event": "ride_started", "ride_id": ride_id},
             )
+            background_tasks.add_task(
+                manager.send_to_driver,
+                driver.id,
+                {"event": "ride_started", "ride_id": ride_id},
+            )
             responder_callback_telegram(cb_id, "🚀 Viaje iniciado")
             enviar_mensaje_telegram(
                 chat_id,
@@ -166,6 +176,11 @@ async def telegram_webhook(
                 ride_id,
                 {"event": "ride_finished", "ride_id": ride_id},
             )
+            background_tasks.add_task(
+                manager.send_to_driver,
+                driver.id,
+                {"event": "ride_finished", "ride_id": ride_id},
+            )
             responder_callback_telegram(cb_id, "🏁 Viaje finalizado")
             enviar_mensaje_telegram(
                 chat_id,
@@ -187,6 +202,11 @@ async def telegram_webhook(
             background_tasks.add_task(
                 manager.send_to_passenger,
                 ride_id,
+                {"event": "ride_cancelled", "ride_id": ride_id},
+            )
+            background_tasks.add_task(
+                manager.send_to_driver,
+                driver.id,
                 {"event": "ride_cancelled", "ride_id": ride_id},
             )
             responder_callback_telegram(cb_id, "❌ Viaje rechazado")
