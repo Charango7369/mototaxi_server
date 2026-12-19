@@ -4,12 +4,13 @@ from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from typing import Optional
 from datetime import datetime, timedelta, timezone
+import re
 import shutil, uuid, os
 
 from app.database import get_db
 from app.models import Driver, Ride
 from app.websocket_manager import manager
-from app.auth import crear_token
+from app.auth import crear_token, hash_pin, verify_pin
 
 router = APIRouter(prefix="/driver", tags=["Drivers"])
 
@@ -23,21 +24,43 @@ class DriverRegister(BaseModel):
     telefono: str
     placa: Optional[str] = None
     sindicato_id: int
+    pin: str = "1234"
 
 
 class DriverLogin(BaseModel):
     telefono: str
+    pin: str
+
+
+def _validar_telefono_bo(telefono: str) -> str:
+    tel = telefono.strip()
+    if not re.fullmatch(r"[67]\d{7}", tel):
+        raise HTTPException(
+            status_code=400,
+            detail="Número inválido: ingresa 8 dígitos de celular de Bolivia (empieza con 6 o 7)",
+        )
+    return tel
 
 
 # ── RUTAS ESTÁTICAS PRIMERO (antes de /{driver_id}) ──────────────
 
 @router.post("/register")
 def register_driver(data: DriverRegister, db: Session = Depends(get_db)):
-    if db.query(Driver).filter(Driver.telefono == data.telefono).first():
+    tel = _validar_telefono_bo(data.telefono)
+    if len(data.pin.strip()) < 4:
+        raise HTTPException(status_code=400, detail="El PIN debe tener al menos 4 dígitos")
+    if db.query(Driver).filter(Driver.telefono == tel).first():
         raise HTTPException(status_code=400, detail="Teléfono ya registrado")
+    if data.placa and db.query(Driver).filter(Driver.placa == data.placa.strip().upper()).first():
+        raise HTTPException(status_code=400, detail="Placa ya registrada")
     driver = Driver(
-        nombre=data.nombre, telefono=data.telefono, placa=data.placa,
-        sindicato_id=data.sindicato_id, estado="DISPONIBLE", estado_registro="APROBADO"
+        nombre=data.nombre.strip(),
+        telefono=tel,
+        placa=data.placa.strip().upper() if data.placa else None,
+        sindicato_id=data.sindicato_id,
+        estado="DISPONIBLE",
+        estado_registro="APROBADO",
+        pin_hash=hash_pin(data.pin.strip()),
     )
     db.add(driver); db.commit(); db.refresh(driver)
     return {"status": "registered", "driver_id": driver.id,
@@ -48,10 +71,18 @@ def register_driver(data: DriverRegister, db: Session = Depends(get_db)):
 async def registro_conductor(
     nombre: str = Form(...), telefono: str = Form(...),
     placa: str = Form(...), sindicato_id: int = Form(...),
+    pin: str = Form(...),
     foto: UploadFile = File(None), db: Session = Depends(get_db)
 ):
-    if db.query(Driver).filter(Driver.telefono == telefono).first():
+    tel = _validar_telefono_bo(telefono)
+    placa_limpia = placa.strip().upper()
+    pin_limpio = pin.strip()
+    if len(pin_limpio) < 4:
+        raise HTTPException(status_code=400, detail="El PIN debe tener al menos 4 dígitos")
+    if db.query(Driver).filter(Driver.telefono == tel).first():
         raise HTTPException(status_code=400, detail="Teléfono ya registrado")
+    if db.query(Driver).filter(Driver.placa == placa_limpia).first():
+        raise HTTPException(status_code=400, detail="Placa ya registrada")
     foto_url = None
     if foto and foto.filename:
         ext = foto.filename.split(".")[-1].lower()
@@ -61,9 +92,10 @@ async def registro_conductor(
             shutil.copyfileobj(foto.file, f)
         foto_url = f"/static/fotos/{nombre_archivo}"
     driver = Driver(
-        nombre=nombre, telefono=telefono, placa=placa,
+        nombre=nombre.strip(), telefono=tel, placa=placa_limpia,
         sindicato_id=sindicato_id, estado="INACTIVO",
-        estado_registro="PENDIENTE", foto_url=foto_url
+        estado_registro="PENDIENTE", foto_url=foto_url,
+        pin_hash=hash_pin(pin_limpio),
     )
     db.add(driver); db.commit(); db.refresh(driver)
     return {"status": "pendiente", "driver_id": driver.id,
@@ -87,9 +119,9 @@ def expirar_conductores_inactivos(db: Session, minutos: int = DRIVER_TTL_MINUTES
 
 @router.post("/login")
 def login_driver(data: DriverLogin, db: Session = Depends(get_db)):
-    driver = db.query(Driver).filter(Driver.telefono == data.telefono).first()
-    if not driver:
-        raise HTTPException(status_code=404, detail="Conductor no encontrado")
+    driver = db.query(Driver).filter(Driver.telefono == data.telefono.strip()).first()
+    if not driver or not verify_pin(data.pin.strip(), driver.pin_hash):
+        raise HTTPException(status_code=401, detail="Teléfono o PIN incorrecto")
     if driver.estado_registro == "PENDIENTE":
         raise HTTPException(status_code=403, detail="Tu registro está pendiente de aprobación")
     if driver.estado_registro == "RECHAZADO":

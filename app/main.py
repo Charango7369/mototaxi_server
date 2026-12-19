@@ -38,6 +38,8 @@ with engine.begin() as conn:
         conn.execute(text("ALTER TABLE drivers ADD COLUMN last_seen TIMESTAMP WITH TIME ZONE"))
     if "telegram_chat_id" not in driver_cols:
         conn.execute(text("ALTER TABLE drivers ADD COLUMN telegram_chat_id VARCHAR"))
+    if "pin_hash" not in driver_cols:
+        conn.execute(text("ALTER TABLE drivers ADD COLUMN pin_hash VARCHAR"))
 
 
 # ── RUTAS DIRECTAS A HTMLS ────────────────────────────────────────

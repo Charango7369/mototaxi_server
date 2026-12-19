@@ -1,7 +1,10 @@
 from jose import jwt, JWTError
 from datetime import datetime, timedelta
 from fastapi import HTTPException
+import hashlib
+import hmac
 import os
+import secrets
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -28,3 +31,23 @@ def verificar_token(token: str) -> dict:
         return payload
     except JWTError:
         raise HTTPException(status_code=401, detail="Token expirado o inválido")
+
+
+def hash_pin(pin: str) -> str:
+    salt = secrets.token_hex(16)
+    dk = hashlib.pbkdf2_hmac("sha256", pin.encode("utf-8"), salt.encode("utf-8"), 100_000)
+    return f"{salt}${dk.hex()}"
+
+
+def verify_pin(pin: str, pin_hash: str | None) -> bool:
+    if not pin:
+        return False
+    if not pin_hash:
+        # Cuentas creadas antes de habilitar PIN usan PIN temporal 1234
+        return hmac.compare_digest(pin, "1234")
+    try:
+        salt, expected_hex = pin_hash.split("$", 1)
+    except ValueError:
+        return False
+    dk = hashlib.pbkdf2_hmac("sha256", pin.encode("utf-8"), salt.encode("utf-8"), 100_000)
+    return hmac.compare_digest(dk.hex(), expected_hex)

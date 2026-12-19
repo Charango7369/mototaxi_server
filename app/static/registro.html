@@ -535,6 +535,12 @@ select.field-input option { background: #121620; }
       </select>
     </div>
 
+    <div class="field">
+      <label class="field-label">PIN secreto (4 a 6 dígitos para entrar)</label>
+      <input type="password" inputmode="numeric" id="f-pin" class="field-input"
+             placeholder="Ej: 4589" maxlength="6"/>
+    </div>
+
     <div class="error-msg" id="error1"></div>
 
     <button class="btn-next" onclick="irPaso2()">Continuar →</button>
@@ -688,6 +694,7 @@ function irPaso2() {
   const telefono = document.getElementById('f-telefono').value.trim();
   const placa    = document.getElementById('f-placa').value.trim();
   const sind     = document.getElementById('f-sindicato').value;
+  const pin      = document.getElementById('f-pin').value.trim();
 
   let ok = true;
 
@@ -697,8 +704,8 @@ function irPaso2() {
     ok = false;
   } else document.getElementById('f-nombre').classList.remove('field-error');
 
-  if (!telefono || telefono.length < 7) {
-    document.getElementById('error1').textContent = 'Ingresa un número de teléfono válido';
+  if (!/^[67]\d{7}$/.test(telefono)) {
+    document.getElementById('error1').textContent = 'Ingresa un celular válido de Bolivia (8 dígitos, empieza con 6 o 7)';
     document.getElementById('f-telefono').classList.add('field-error');
     ok = false;
   } else document.getElementById('f-telefono').classList.remove('field-error');
@@ -714,6 +721,12 @@ function irPaso2() {
     document.getElementById('f-sindicato').classList.add('field-error');
     ok = false;
   } else document.getElementById('f-sindicato').classList.remove('field-error');
+
+  if (!/^\d{4,6}$/.test(pin)) {
+    document.getElementById('error1').textContent = 'Crea un PIN numérico de 4 a 6 dígitos';
+    document.getElementById('f-pin').classList.add('field-error');
+    ok = false;
+  } else document.getElementById('f-pin').classList.remove('field-error');
 
   if (ok) irPaso(2);
 }
@@ -762,6 +775,7 @@ async function enviarRegistro() {
   formData.append('telefono',     document.getElementById('f-telefono').value.trim());
   formData.append('placa',        document.getElementById('f-placa').value.trim());
   formData.append('sindicato_id', document.getElementById('f-sindicato').value);
+  formData.append('pin',          document.getElementById('f-pin').value.trim());
   if (fotoFile) formData.append('foto', fotoFile);
 
   try {
